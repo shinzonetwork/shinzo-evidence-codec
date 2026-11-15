@@ -101,18 +101,7 @@ func TestVerifyStateCaptureRejects(t *testing.T) {
 // the node echoed it in that form.
 func TestVerifyStateCaptureEmptyStorage(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("testdata", "ethereum-empty-storage-proof.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var f struct {
-		StateRoot common.Hash    `json:"stateRoot"`
-		Account   common.Address `json:"account"`
-		Proof     AccountProof   `json:"proof"`
-	}
-	if err := json.Unmarshal(raw, &f); err != nil {
-		t.Fatal(err)
-	}
+	f := loadAccountFixture(t, "ethereum-empty-storage-proof.json")
 	proof, err := EncodeStateProof(f.Proof)
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +112,63 @@ func TestVerifyStateCaptureEmptyStorage(t *testing.T) {
 	}
 	if got.Sign() != 0 {
 		t.Fatalf("VerifyStateCapture = %s, want 0", got)
+	}
+}
+
+// Both fixtures are from Ethereum block 26377355, where eth_getBalance answered 0x2ff7101b77259c1d7e1 for the zero
+// address. The other is a random address that is not in the state at that block.
+func TestVerifyAccountBalance(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		file   string
+		want   string
+		absent bool
+	}{
+		{"ethereum-empty-storage-proof.json", "0x2ff7101b77259c1d7e1", false},
+		{"ethereum-absent-account-proof.json", "0x0", true},
+	} {
+		f := loadAccountFixture(t, tc.file)
+		proof, err := EncodeStateProof(f.Proof)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = provenAccount(f.StateRoot, f.Account, nodeBytes(f.Proof.AccountProof))
+		if absent := errors.Is(err, ErrAccountNotInState); absent != tc.absent {
+			t.Fatalf("%s: account absent = %t, want %t (%v)", tc.file, absent, tc.absent, err)
+		}
+		got, err := VerifyAccountBalance(f.StateRoot, f.Account, proof)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.file, err)
+		}
+		if want := hexutil.MustDecodeBig(tc.want); got.Cmp(want) != 0 {
+			t.Errorf("%s: VerifyAccountBalance = %s, want %s", tc.file, got, want)
+		}
+	}
+}
+
+// A proof that an account is absent must not prove a zero balance unless it checks out against the state root.
+func TestVerifyAccountBalanceRejects(t *testing.T) {
+	t.Parallel()
+	f := loadAccountFixture(t, "ethereum-absent-account-proof.json")
+	otherRoot := loadStateFixture(t, "ethereum-usd1-proof.json").StateRoot
+	cases := []struct {
+		name      string
+		alter     func(p *AccountProof)
+		stateRoot common.Hash
+	}{
+		{"another state root", func(*AccountProof) {}, otherRoot},
+		{"account node dropped", func(p *AccountProof) { p.AccountProof = p.AccountProof[:len(p.AccountProof)-1] }, f.StateRoot},
+	}
+	for _, tc := range cases {
+		p := loadAccountFixture(t, "ethereum-absent-account-proof.json").Proof
+		tc.alter(&p)
+		proof, err := EncodeStateProof(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := VerifyAccountBalance(tc.stateRoot, f.Account, proof); !errors.Is(err, ErrProof) {
+			t.Errorf("%s: VerifyAccountBalance = %v, want %v", tc.name, err, ErrProof)
+		}
 	}
 }
 
@@ -147,6 +193,26 @@ func TestStorageKeyUnmarshal(t *testing.T) {
 			t.Errorf("Unmarshal(%s) = %s, %v, want %s, error %v", tc.input, common.Hash(k), err, tc.want, tc.wantErr)
 		}
 	}
+}
+
+// accountFixture is an eth_getProof answer for one account, and the state root of its block.
+type accountFixture struct {
+	StateRoot common.Hash    `json:"stateRoot"`
+	Account   common.Address `json:"account"`
+	Proof     AccountProof   `json:"proof"`
+}
+
+func loadAccountFixture(t *testing.T, name string) accountFixture {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f accountFixture
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
 }
 
 func loadStateFixture(t *testing.T, name string) stateFixture {

@@ -103,16 +103,9 @@ func VerifyStateCapture(stateRoot common.Hash, contract common.Address, slot com
 	if i < 0 {
 		return nil, fmt.Errorf("slot %s: %w", slot, ErrSlotNotProven)
 	}
-	accountRLP, err := trie.VerifyProof(stateRoot, crypto.Keccak256(contract.Bytes()), proofSet(sp.Account))
+	account, err := provenAccount(stateRoot, contract, sp.Account)
 	if err != nil {
-		return nil, fmt.Errorf("account %s: %w: %w", contract, ErrProof, err)
-	}
-	if accountRLP == nil {
-		return nil, fmt.Errorf("account %s: %w", contract, ErrAccountNotInState)
-	}
-	var account types.StateAccount
-	if err := rlp.DecodeBytes(accountRLP, &account); err != nil {
-		return nil, fmt.Errorf("account %s: %w: %w", contract, ErrProof, err)
+		return nil, err
 	}
 	// Nodes send no storage nodes for an account with empty storage (internal/ethapi/api.go:413-436 @ go-ethereum v1.17.10).
 	if account.Root == types.EmptyRootHash {
@@ -131,6 +124,40 @@ func VerifyStateCapture(stateRoot common.Hash, contract common.Address, slot com
 		return nil, fmt.Errorf("slot %s: %w: %w", slot, ErrProof, err)
 	}
 	return value.SetBytes(content), nil
+}
+
+// VerifyAccountBalance checks a proof from EncodeStateProof against stateRoot and returns account's native balance in
+// the chain's smallest unit. An account absent from the state is proven to hold zero.
+func VerifyAccountBalance(stateRoot common.Hash, account common.Address, proof []byte) (*big.Int, error) {
+	var sp stateProof
+	if err := rlp.DecodeBytes(proof, &sp); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrProof, err)
+	}
+	a, err := provenAccount(stateRoot, account, sp.Account)
+	if errors.Is(err, ErrAccountNotInState) {
+		return new(big.Int), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a.Balance.ToBig(), nil
+}
+
+// provenAccount returns account's state record from a proof's account nodes, or ErrAccountNotInState when the nodes
+// prove the account is absent.
+func provenAccount(stateRoot common.Hash, account common.Address, nodes [][]byte) (types.StateAccount, error) {
+	accountRLP, err := trie.VerifyProof(stateRoot, crypto.Keccak256(account.Bytes()), proofSet(nodes))
+	if err != nil {
+		return types.StateAccount{}, fmt.Errorf("account %s: %w: %w", account, ErrProof, err)
+	}
+	if accountRLP == nil {
+		return types.StateAccount{}, fmt.Errorf("account %s: %w", account, ErrAccountNotInState)
+	}
+	var a types.StateAccount
+	if err := rlp.DecodeBytes(accountRLP, &a); err != nil {
+		return types.StateAccount{}, fmt.Errorf("account %s: %w: %w", account, ErrProof, err)
+	}
+	return a, nil
 }
 
 func nodeBytes(nodes []hexutil.Bytes) [][]byte {
