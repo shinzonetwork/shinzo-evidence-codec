@@ -16,7 +16,7 @@ import (
 	"github.com/ethereum/go-ethereum/trie/trienode"
 	"github.com/ethereum/go-ethereum/triedb"
 
-	"github.com/shinzonetwork/shinzo-evidence-codec/merkle"
+	"github.com/shinzonetwork/shinzo-evidence-codec/internal/rlplist"
 )
 
 // Errors returned by the record and proof functions.
@@ -46,37 +46,19 @@ func EncodeRecords(records []Record) ([]byte, [sha256.Size]byte, error) {
 	if err := checkOrder(records); err != nil {
 		return nil, [sha256.Size]byte{}, err
 	}
-	leaves := make([]rlp.RawValue, len(records))
-	for i, r := range records {
-		leaf, err := rlp.EncodeToBytes(r)
-		if err != nil {
-			return nil, [sha256.Size]byte{}, err
-		}
-		leaves[i] = leaf
-	}
-	encoded, err := rlp.EncodeToBytes(leaves)
-	if err != nil {
-		return nil, [sha256.Size]byte{}, err
-	}
-	return encoded, merkleRoot(leaves), nil
+	return rlplist.Encode(records)
 }
 
 // DecodeRecords parses bytes written by EncodeRecords and returns the records and the Merkle root of their encodings.
 func DecodeRecords(encoded []byte) ([]Record, [sha256.Size]byte, error) {
-	var leaves []rlp.RawValue
-	if err := rlp.DecodeBytes(encoded, &leaves); err != nil {
+	records, root, err := rlplist.Decode[Record](encoded)
+	if err != nil {
 		return nil, [sha256.Size]byte{}, err
-	}
-	records := make([]Record, len(leaves))
-	for i, leaf := range leaves {
-		if err := rlp.DecodeBytes(leaf, &records[i]); err != nil {
-			return nil, [sha256.Size]byte{}, fmt.Errorf("record %d: %w", i, err)
-		}
 	}
 	if err := checkOrder(records); err != nil {
 		return nil, [sha256.Size]byte{}, err
 	}
-	return records, merkleRoot(leaves), nil
+	return records, root, nil
 }
 
 // BuildProof returns the proof of the receipts and transactions at indices, which must be ascending. Each node
@@ -124,14 +106,6 @@ func checkOrder(records []Record) error {
 		}
 	}
 	return nil
-}
-
-func merkleRoot(leaves []rlp.RawValue) [sha256.Size]byte {
-	b := make([][]byte, len(leaves))
-	for i, leaf := range leaves {
-		b[i] = leaf
-	}
-	return merkle.Root(b)
 }
 
 func prove(list types.DerivableList, indices []uint64) ([][]byte, error) {
