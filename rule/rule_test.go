@@ -574,6 +574,25 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// The verdict has the Evidence document whose proof verifies, also when one with the same records and another proof is
+// held before it.
+func TestCheckEvidence(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	proven := f.docs.Evidence[0]
+	unproven := proven
+	unproven.Proof = []byte{0xc0}
+	f.docs.Evidence = []Evidence{unproven, proven}
+	f.docs.Attestations = []Attestation{f.attest(t, 0, f.statement), f.attest(t, 1, f.statement)}
+	c, err := New(f.chain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := c.Check(height, nil, f.docs); !v.Accepted || !reflect.DeepEqual(v.Evidence, []Evidence{proven}) {
+		t.Fatalf("Check = accepted %v, evidence %+v; want the document whose proof verifies", v.Accepted, v.Evidence)
+	}
+}
+
 // bsc makes the block a BSC block whose mixHash carries 900 milliseconds, and sets the statement's timestamp to ms.
 func bsc(t *testing.T, f *fixture, ms uint64) {
 	t.Helper()
