@@ -2,14 +2,14 @@ package rule
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"regexp"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/shinzonetwork/shinzo-evidence-codec/evm"
-	"github.com/shinzonetwork/shinzo-evidence-codec/statement"
 )
 
 // eip155ID is an EIP-155 chain ID in CAIP-2 form, the reference in base 10 without leading zeros.
@@ -17,8 +17,6 @@ var eip155ID = regexp.MustCompile(`^eip155:[1-9][0-9]*$`)
 
 // evmAssetID is a contract address in 40 lower-case hex digits, the form a statement's claims carry.
 var evmAssetID = regexp.MustCompile(`^[0-9a-f]{40}$`)
-
-var errHeaderMismatch = errors.New("header does not match the statement")
 
 type evmChain struct {
 	id    string
@@ -43,24 +41,55 @@ func newEVM(c Config) (evmChain, error) {
 	return e, nil
 }
 
-func (e evmChain) header(raw []byte, s statement.Statement) (blockChecks, error) {
+func (e evmChain) header(raw []byte) (BlockHeader, error) {
 	h, err := evm.HeaderFromRaw(raw)
 	if err != nil {
-		return nil, err
+		return BlockHeader{}, err
 	}
 	ms, err := evm.BlockTime(e.id, h)
 	if err != nil {
-		return nil, err
+		return BlockHeader{}, err
 	}
-	if h.Hash.Hex() != s.Hash || h.ParentHash.Hex() != s.ParentHash || h.Number != s.Number ||
-		s.ParentNumber+1 != s.Number || ms != s.Timestamp {
-		return nil, errHeaderMismatch
+	return BlockHeader{
+		Number: h.Number, Hash: h.Hash, ParentHash: h.ParentHash, Time: ms,
+		TransactionsRoot: h.TransactionsRoot, ReceiptsRoot: h.ReceiptsRoot, StateRoot: h.StateRoot,
+	}, nil
+}
+
+func (e evmChain) block(h BlockHeader) blockChecks {
+	return evmBlock{header: h, slots: e.slots}
+}
+
+func (e evmChain) logs(asset string, records []byte) ([]Log, [sha256.Size]byte, error) {
+	decoded, root, err := evm.DecodeRecords(records)
+	if err != nil {
+		return nil, root, err
 	}
-	return evmBlock{header: h, slots: e.slots}, nil
+	contract := common.HexToAddress(asset)
+	var logs []Log
+	for _, record := range decoded {
+		var receipt types.Receipt
+		if err := receipt.UnmarshalBinary(record.Receipt); err != nil {
+			return nil, root, fmt.Errorf("receipt %d: %w", record.Index, err)
+		}
+		for position, l := range receipt.Logs {
+			if l.Address != contract {
+				continue
+			}
+			logs = append(logs, Log{
+				TransactionIndex: record.Index,
+				TransactionHash:  crypto.Keccak256Hash(record.Transaction),
+				Position:         uint64(position),
+				Topics:           l.Topics,
+				Data:             l.Data,
+			})
+		}
+	}
+	return logs, root, nil
 }
 
 type evmBlock struct {
-	header evm.Header
+	header BlockHeader
 	slots  map[string]common.Hash
 }
 
