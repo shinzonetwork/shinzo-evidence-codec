@@ -20,6 +20,7 @@ import (
 // Errors returned by New.
 var (
 	ErrRequired         = errors.New("required is not between 1 and the number of signers")
+	ErrMajority         = errors.New("required is not more than half of the signers, on a chain that proves no state")
 	ErrKey              = errors.New("signer is not a lower-case compressed secp256k1 public key")
 	ErrDuplicateKey     = errors.New("signer listed twice")
 	ErrAsset            = errors.New("asset id is empty or listed twice")
@@ -125,7 +126,7 @@ type Config struct {
 // Asset is a tracked asset, its ID in the family's canonical form.
 type Asset struct {
 	ID         string
-	SupplySlot string // evm: the total supply's storage slot, 0x-prefixed hex
+	SupplySlot string // evm: the total supply's storage slot, 0x-prefixed hex; empty on tron
 }
 
 // Chain applies the rule to one chain.
