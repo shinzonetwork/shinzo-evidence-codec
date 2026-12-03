@@ -108,9 +108,10 @@ type Result struct {
 type Verdict struct {
 	Accepted bool
 	Block    Block
-	Signers  []string // the accepted group's keys, sorted
-	Reason   string   // why the height holds; empty when accepted
-	Results  []Result // one per attestation, in the order given
+	Signers  []string   // the accepted group's keys, sorted
+	Evidence []Evidence // the documents that prove the accepted group's claims, one per listed asset with records
+	Reason   string     // why the height holds; empty when accepted
+	Results  []Result   // one per attestation, in the order given
 }
 
 // Config is one chain's rule: the generator keys that may sign, how many of them must agree, and the tracked assets.
@@ -195,8 +196,9 @@ type member struct {
 
 // group is the members that agree on the block and on the claims for listed assets.
 type group struct {
-	members []member
-	signers map[string]bool
+	members  []member
+	signers  map[string]bool
+	evidence []Evidence
 }
 
 // held is the documents at one height, with the SHA-256 of each header and capture proof computed once, so the cost of
@@ -261,10 +263,12 @@ func (c *Chain) agreedGroups(v *Verdict, groups []*group, h held) []*group {
 			g.drop(v, ReasonBelowK)
 			continue
 		}
-		if !c.evidenceHolds(g.members[0], h.Evidence) {
+		evidence, ok := c.provenEvidence(g.members[0], h.Evidence)
+		if !ok {
 			g.drop(v, ReasonEvidence)
 			continue
 		}
+		g.evidence = evidence
 		g.dropFailedCaptures(v, c, h)
 		if len(g.signers) < c.config.Required {
 			g.drop(v, ReasonBelowK)
@@ -295,6 +299,7 @@ func decide(v Verdict, agreed []*group, parent *Block) Verdict {
 		v.Signers = append(v.Signers, k)
 	}
 	slices.Sort(v.Signers)
+	v.Evidence = agreed[0].evidence
 	v.Accepted = true
 	return v
 }
@@ -343,35 +348,37 @@ func (c *Chain) headerChecks(s statement.Statement, h held) (blockChecks, string
 		if header.Hash != s.Hash || h.headerHashes[i] != s.HeaderHash {
 			continue
 		}
-		checks, err := c.family.header(header.Raw, s)
-		if err == nil {
-			return checks, ""
+		decoded, err := c.family.header(header.Raw)
+		if err == nil && decoded.matches(s) {
+			return c.family.block(decoded), ""
 		}
 		reason = ReasonBadHeader
 	}
 	return nil, reason
 }
 
-// evidenceHolds reports whether every claim with records has a held Evidence document whose records match the claim
-// and whose proof verifies. The result depends only on the block and the claims, which a group's members share.
-func (c *Chain) evidenceHolds(m member, evidence []Evidence) bool {
+// provenEvidence returns, for every claim with records, a held Evidence document whose records match the claim and
+// whose proof verifies, and whether each claim has one. The result depends only on the block and the claims, which a
+// group's members share.
+func (c *Chain) provenEvidence(m member, evidence []Evidence) (proven []Evidence, ok bool) {
 	for _, cl := range m.statement.Claims {
 		asset, ok := c.assets[cl.Asset]
 		if !ok || cl.Count == 0 {
 			continue
 		}
-		found := slices.ContainsFunc(evidence, func(e Evidence) bool {
+		i := slices.IndexFunc(evidence, func(e Evidence) bool {
 			if e.BlockHash != m.statement.Hash || e.Asset != cl.Asset {
 				return false
 			}
 			count, root, err := m.checks.records(asset, e.Records, e.Proof)
 			return err == nil && count == cl.Count && root == cl.Root
 		})
-		if !found {
-			return false
+		if i < 0 {
+			return nil, false
 		}
+		proven = append(proven, evidence[i])
 	}
-	return true
+	return proven, true
 }
 
 // captureReason returns "" when every state entry of a listed asset has a held StateCapture document with its value
