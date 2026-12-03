@@ -15,8 +15,9 @@ import (
 // eip155ID is an EIP-155 chain ID in CAIP-2 form, the reference in base 10 without leading zeros.
 var eip155ID = regexp.MustCompile(`^eip155:[1-9][0-9]*$`)
 
-// evmAssetID is a contract address in 40 lower-case hex digits, the form a statement's claims carry.
-var evmAssetID = regexp.MustCompile(`^[0-9a-f]{40}$`)
+// contractID is a contract address in 40 lower-case hex digits, the form a statement's claims carry. A Tron address is
+// without its 0x41 prefix.
+var contractID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 type evmChain struct {
 	id    string
@@ -29,7 +30,7 @@ func newEVM(c Config) (evmChain, error) {
 	}
 	e := evmChain{id: c.Chain, slots: make(map[string]common.Hash, len(c.Assets))}
 	for _, a := range c.Assets {
-		if !evmAssetID.MatchString(a.ID) {
+		if !contractID.MatchString(a.ID) {
 			return evmChain{}, fmt.Errorf("%w: asset %q is not 40 lower-case hex digits", ErrSettings, a.ID)
 		}
 		slot, err := evm.ParseStorageKey(a.SupplySlot)
@@ -87,6 +88,8 @@ func (e evmChain) logs(asset string, records []byte) ([]Log, [sha256.Size]byte, 
 	}
 	return logs, root, nil
 }
+
+func (e evmChain) proven() bool { return true }
 
 type evmBlock struct {
 	header BlockHeader
