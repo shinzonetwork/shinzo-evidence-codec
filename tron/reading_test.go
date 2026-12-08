@@ -45,6 +45,15 @@ func TestReading(t *testing.T) {
 			t.Errorf("%s: DecodeReading = %+v, %v; want %+v, %v", tc.name, got, err, r, tc.wantErr)
 		}
 	}
+	// Decoding never produces a nil or negative value, so these cases only go through Encode.
+	for name, r := range map[string]Reading{
+		"no supply":          {},
+		"a negative balance": {Supply: supply, Wallets: []WalletBalance{{Address: low.Address, Balance: big.NewInt(-1)}}},
+	} {
+		if _, err := r.Encode(); !errors.Is(err, ErrValueSize) {
+			t.Errorf("%s: Encode = %v, want ErrValueSize", name, err)
+		}
+	}
 	if _, err := DecodeReading([]byte{0x01}); err == nil {
 		t.Error("DecodeReading accepted bytes that are not a reading")
 	}
