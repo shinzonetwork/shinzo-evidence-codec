@@ -99,6 +99,19 @@ func TestRecordsWithoutLogs(t *testing.T) {
 	}
 }
 
+func TestCheckSucceeded(t *testing.T) {
+	t.Parallel()
+	transactions := testBlock()
+	for i, want := range map[int]error{1: nil, 2: ErrFailed, 3: ErrFailed} {
+		if err := CheckSucceeded(transactions[i]); !errors.Is(err, want) {
+			t.Errorf("transaction %d: CheckSucceeded = %v, want %v", i, err, want)
+		}
+	}
+	if err := CheckSucceeded([]byte{0x01}); err == nil || errors.Is(err, ErrFailed) {
+		t.Errorf("CheckSucceeded of bytes that are not a transaction = %v, want a decode error", err)
+	}
+}
+
 func TestVerifyRecords(t *testing.T) {
 	t.Parallel()
 	transactions := testBlock()

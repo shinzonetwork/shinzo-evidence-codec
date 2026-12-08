@@ -132,6 +132,16 @@ func verifyRecord(hashes []common.Hash, r Record, transaction []byte) error {
 	return checkSucceeded(m)
 }
 
+// CheckSucceeded returns ErrFailed unless a protobuf-encoded transaction's contract result is SUCCESS, the check
+// VerifyRecords makes of each record's transaction.
+func CheckSucceeded(transaction []byte) error {
+	m, err := parseMessage(transaction)
+	if err != nil {
+		return fmt.Errorf("decode transaction: %w", err)
+	}
+	return checkSucceeded(m)
+}
+
 // checkSucceeded returns ErrFailed unless the transaction's contract result is SUCCESS.
 func checkSucceeded(transaction message) error {
 	encoded, err := transaction.one(transactionResult)
