@@ -4,15 +4,18 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strings"
-
-	"github.com/shinzonetwork/shinzo-evidence-codec/statement"
 )
 
-// family checks what differs between chain families. Its constructor validates the chain ID and assets once.
+// family decodes and checks what differs between chain families. Its constructor validates the chain ID and assets once.
 type family interface {
-	// header checks raw against the statement's hash, number, parent and time, and returns the checks bound to that
-	// block.
-	header(raw []byte, s statement.Statement) (blockChecks, error)
+	// header decodes a raw header.
+	header(raw []byte) (BlockHeader, error)
+	// block returns the checks of the block with header h.
+	block(h BlockHeader) blockChecks
+	// logs decodes an asset's logs from its encoded records and returns the records' Merkle root.
+	logs(asset string, records []byte) ([]Log, [sha256.Size]byte, error)
+	// proven reports whether headers commit to logs and state.
+	proven() bool
 }
 
 // blockChecks checks records and state captures against one block's commitments. A family whose chain does not
@@ -24,8 +27,12 @@ type blockChecks interface {
 
 // newFamily picks the family by the chain ID's CAIP-2 namespace.
 func newFamily(c Config) (family, error) {
-	if namespace, _, _ := strings.Cut(c.Chain, ":"); namespace == "eip155" {
+	namespace, _, _ := strings.Cut(c.Chain, ":")
+	switch namespace {
+	case "eip155":
 		return newEVM(c)
+	case "tron":
+		return newTron(c)
 	}
 	return nil, fmt.Errorf("%w: %q", ErrUnsupportedChain, c.Chain)
 }
