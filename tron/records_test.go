@@ -61,7 +61,15 @@ func TestRecordsOrder(t *testing.T) {
 	t.Parallel()
 	transactions := testBlock()
 	first, second := testRecord(t, transactions, 1), testRecord(t, transactions, 4)
-	for name, records := range map[string][]Record{"descending": {second, first}, "repeated": {first, first}} {
+	descendingLogs, repeatedLogs := first, first
+	descendingLogs.Logs = []Log{{Position: 2}, {Position: 1}}
+	repeatedLogs.Logs = []Log{{Position: 1}, {Position: 1}}
+	for name, records := range map[string][]Record{
+		"descending":               {second, first},
+		"repeated":                 {first, first},
+		"descending log positions": {descendingLogs},
+		"repeated log positions":   {repeatedLogs},
+	} {
 		if _, _, err := EncodeRecords(records); !errors.Is(err, ErrUnsorted) {
 			t.Errorf("%s: EncodeRecords = %v, want ErrUnsorted", name, err)
 		}
@@ -72,6 +80,22 @@ func TestRecordsOrder(t *testing.T) {
 		if _, _, err := DecodeRecords(encoded); !errors.Is(err, ErrUnsorted) {
 			t.Errorf("%s: DecodeRecords = %v, want ErrUnsorted", name, err)
 		}
+	}
+}
+
+func TestRecordsWithoutLogs(t *testing.T) {
+	t.Parallel()
+	record := testRecord(t, testBlock(), 1)
+	record.Logs = nil
+	if _, _, err := EncodeRecords([]Record{record}); !errors.Is(err, ErrNoLogs) {
+		t.Errorf("EncodeRecords = %v, want ErrNoLogs", err)
+	}
+	encoded, err := rlp.EncodeToBytes([]Record{record})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := DecodeRecords(encoded); !errors.Is(err, ErrNoLogs) {
+		t.Errorf("DecodeRecords = %v, want ErrNoLogs", err)
 	}
 }
 

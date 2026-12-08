@@ -13,7 +13,8 @@ import (
 
 // Errors returned by the record and proof functions.
 var (
-	ErrUnsorted        = errors.New("indices out of order or repeated")
+	ErrUnsorted        = errors.New("indices or log positions out of order or repeated")
+	ErrNoLogs          = errors.New("record has no logs")
 	ErrIndexOutOfRange = errors.New("index past the last transaction in the block")
 	ErrProof           = errors.New("proof is malformed or does not rebuild the transactions root")
 	ErrMismatch        = errors.New("record is not the transaction at its index")
@@ -41,9 +42,9 @@ type blockProof struct {
 }
 
 // EncodeRecords returns the RLP list of records and the Merkle root of the records' encodings. Records must be in
-// ascending index order.
+// ascending index order, and each must have logs in ascending position order.
 func EncodeRecords(records []Record) ([]byte, [sha256.Size]byte, error) {
-	if err := checkOrder(records); err != nil {
+	if err := checkRecords(records); err != nil {
 		return nil, [sha256.Size]byte{}, err
 	}
 	return rlplist.Encode(records)
@@ -55,16 +56,24 @@ func DecodeRecords(encoded []byte) ([]Record, [sha256.Size]byte, error) {
 	if err != nil {
 		return nil, [sha256.Size]byte{}, err
 	}
-	if err := checkOrder(records); err != nil {
+	if err := checkRecords(records); err != nil {
 		return nil, [sha256.Size]byte{}, err
 	}
 	return records, root, nil
 }
 
-func checkOrder(records []Record) error {
-	for i := 1; i < len(records); i++ {
-		if records[i].Index <= records[i-1].Index {
-			return fmt.Errorf("index %d: %w", records[i].Index, ErrUnsorted)
+func checkRecords(records []Record) error {
+	for i, r := range records {
+		if i > 0 && r.Index <= records[i-1].Index {
+			return fmt.Errorf("index %d: %w", r.Index, ErrUnsorted)
+		}
+		if len(r.Logs) == 0 {
+			return fmt.Errorf("index %d: %w", r.Index, ErrNoLogs)
+		}
+		for j := 1; j < len(r.Logs); j++ {
+			if r.Logs[j].Position <= r.Logs[j-1].Position {
+				return fmt.Errorf("index %d log %d: %w", r.Index, r.Logs[j].Position, ErrUnsorted)
+			}
 		}
 	}
 	return nil

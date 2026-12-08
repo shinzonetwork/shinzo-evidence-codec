@@ -13,7 +13,7 @@ import (
 // Errors for a reading no generator can have made.
 var (
 	ErrWalletOrder = errors.New("wallets out of order or repeated")
-	ErrValueSize   = errors.New("value does not fit in 256 bits")
+	ErrValueSize   = errors.New("value is missing, negative or over 256 bits")
 )
 
 // valueBits is the size of the values a token contract returns.
@@ -53,16 +53,20 @@ func DecodeReading(b []byte) (Reading, error) {
 }
 
 func (r Reading) check() error {
-	if r.Supply.BitLen() > valueBits {
+	if !isUint256(r.Supply) {
 		return fmt.Errorf("supply: %w", ErrValueSize)
 	}
 	for i, w := range r.Wallets {
 		if i > 0 && bytes.Compare(w.Address[:], r.Wallets[i-1].Address[:]) <= 0 {
 			return fmt.Errorf("wallet %s: %w", w.Address, ErrWalletOrder)
 		}
-		if w.Balance.BitLen() > valueBits {
+		if !isUint256(w.Balance) {
 			return fmt.Errorf("wallet %s: %w", w.Address, ErrValueSize)
 		}
 	}
 	return nil
+}
+
+func isUint256(v *big.Int) bool {
+	return v != nil && v.Sign() >= 0 && v.BitLen() <= valueBits
 }
