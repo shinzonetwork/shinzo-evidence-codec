@@ -398,7 +398,7 @@ func (c *Chain) captureReason(m member, h held, proven map[int]string) string {
 				value, _ = m.checks.capture(asset, sc.Proof)
 				proven[i] = value
 			}
-			if value == entry.Value {
+			if value != "" && value == entry.Value {
 				verified = true
 				break
 			}

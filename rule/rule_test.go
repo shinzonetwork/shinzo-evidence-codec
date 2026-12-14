@@ -393,6 +393,19 @@ func TestCheck(t *testing.T) {
 			[]string{"", ReasonBadCapture, ""},
 		},
 		{
+			"a capture without a value, whose proof proves nothing",
+			func(t *testing.T, f *fixture) (*Block, []Attestation) {
+				proof := []byte("not a proof")
+				f.docs.Captures = append(f.docs.Captures, Capture{BlockHash: f.statement.Hash, Asset: usd1, Proof: proof})
+				empty := f.statement
+				empty.Captures = []statement.Capture{{Asset: usd1, ProofHash: sha256.Sum256(proof)}}
+				return nil, []Attestation{f.attest(t, 0, f.statement), f.attest(t, 1, empty), f.attest(t, 2, f.statement)}
+			},
+			"",
+			[]int{0, 2},
+			[]string{"", ReasonBadCapture, ""},
+		},
+		{
 			"a capture whose proof hash is not the held proof's",
 			func(t *testing.T, f *fixture) (*Block, []Attestation) {
 				wrong := f.statement
