@@ -22,6 +22,8 @@ type Header struct {
 
 // HeaderFromRaw decodes the raw_data of a block header. The block ID is the SHA-256 of those bytes with its first 8
 // replaced by the height.
+//
+// As in protobuf, a missing number or timestamp reads as 0 and a repeated one as its last value.
 func HeaderFromRaw(raw []byte) (Header, error) {
 	m, err := parseMessage(raw)
 	if err != nil {
