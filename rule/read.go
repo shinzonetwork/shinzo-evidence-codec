@@ -9,7 +9,8 @@ import (
 	"github.com/shinzonetwork/shinzo-evidence-codec/statement"
 )
 
-// BlockHeader is a decoded block header. ReceiptsRoot and StateRoot are zero on a chain whose headers have none.
+// BlockHeader is a decoded block header. A root is zero on a chain whose headers have none: Tron headers have no
+// ReceiptsRoot or StateRoot, and Solana headers have no roots.
 type BlockHeader struct {
 	Number           uint64
 	ParentNumber     uint64 // skipped slots can put it below Number-1

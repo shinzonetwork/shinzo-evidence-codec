@@ -16,6 +16,10 @@ const (
 	FilterContractLog = "evm/contract-log/v1"
 	// FilterTronContractLog is FilterContractLog on Tron.
 	FilterTronContractLog = "tron/contract-log/v1"
+	// FilterSolanaToken selects the transactions that succeeded and either list a token account of a tracked mint in
+	// their pre- or post-transaction token balances, or run an SPL Token program
+	// (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA) instruction that names the mint or one of those accounts.
+	FilterSolanaToken = "solana/token/v1"
 	// StatusFinalized is the only status a generator signs.
 	StatusFinalized = "finalized"
 )
@@ -42,7 +46,7 @@ type Statement struct {
 	Extractor    string
 	Filter       string
 	HeaderHash   [sha256.Size]byte // SHA-256 of the raw header
-	Items        uint64            // receipts in the block on EVM chains, transactions on Tron
+	Items        uint64            // receipts in the block on EVM chains, transactions on Tron and Solana
 	Claims       []Claim           // one per tracked asset, including assets with no records
 	Captures     []Capture
 }

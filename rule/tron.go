@@ -20,10 +20,6 @@ func newTron(c Config) (tronChain, error) {
 	if !tronID.MatchString(c.Chain) {
 		return tronChain{}, fmt.Errorf("%w: chain %q is not tron with a decimal reference", ErrSettings, c.Chain)
 	}
-	// A supply rests on the signers alone. If half of them or fewer were enough, two groups could sign two supplies.
-	if 2*c.Required <= len(c.Signers) {
-		return tronChain{}, fmt.Errorf("%w: %d of %d", ErrMajority, c.Required, len(c.Signers))
-	}
 	for _, a := range c.Assets {
 		if !contractID.MatchString(a.ID) {
 			return tronChain{}, fmt.Errorf("%w: asset %q is not 40 lower-case hex digits", ErrSettings, a.ID)

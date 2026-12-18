@@ -37,6 +37,8 @@ func newFamily(c Config) (family, error) {
 		return newEVM(c)
 	case "tron":
 		return newTron(c)
+	case "solana":
+		return newSolana(c)
 	}
 	return nil, fmt.Errorf("%w: %q", ErrUnsupportedChain, c.Chain)
 }
