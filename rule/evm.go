@@ -52,10 +52,12 @@ func (e evmChain) header(raw []byte) (BlockHeader, error) {
 		return BlockHeader{}, err
 	}
 	return BlockHeader{
-		Number: h.Number, Hash: h.Hash, ParentHash: h.ParentHash, Time: ms,
+		Number: h.Number, ParentNumber: h.Number - 1, Hash: h.Hash, ParentHash: h.ParentHash, Time: ms,
 		TransactionsRoot: h.TransactionsRoot, ReceiptsRoot: h.ReceiptsRoot, StateRoot: h.StateRoot,
 	}, nil
 }
+
+func (e evmChain) formatHash(h common.Hash) string { return h.Hex() }
 
 func (e evmChain) block(h BlockHeader) blockChecks {
 	return evmBlock{header: h, slots: e.slots}

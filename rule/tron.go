@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	"github.com/shinzonetwork/shinzo-evidence-codec/tron"
 )
 
@@ -38,8 +40,13 @@ func (tronChain) header(raw []byte) (BlockHeader, error) {
 	if err != nil {
 		return BlockHeader{}, err
 	}
-	return BlockHeader{Number: h.Number, Hash: h.ID, ParentHash: h.ParentID, Time: h.Time, TransactionsRoot: h.TransactionsRoot}, nil
+	return BlockHeader{
+		Number: h.Number, ParentNumber: h.Number - 1, Hash: h.ID, ParentHash: h.ParentID, Time: h.Time,
+		TransactionsRoot: h.TransactionsRoot,
+	}, nil
 }
+
+func (tronChain) formatHash(h common.Hash) string { return h.Hex() }
 
 func (tronChain) block(h BlockHeader) blockChecks {
 	return tronBlock{header: h}
