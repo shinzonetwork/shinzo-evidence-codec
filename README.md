@@ -11,11 +11,12 @@ Go library for the block statements Shinzo generators sign and the evidence host
 | `merkle` | RFC 9162 Merkle tree hash with SHA-256 |
 | `evm` | EVM headers and block time, receipt and transaction records with their proofs, account and storage proofs |
 | `tron` | Tron headers, transaction records with the proof that they are in the block, and readings of a token's supply and balances |
+| `solana` | Solana headers, records of the transactions that hold a mint's balances or token-program instructions naming it, and decoding of those instructions |
 | `rule` | Decides whether enough of a chain's listed signers agree on a block, checking each signed claim against the documents held for it, and reads a block's header, logs and agreed capture |
 
-`rule` picks a chain's family by its CAIP-2 namespace. It implements the `evm` family (Ethereum, BSC and other `eip155` chains) and the `tron` family, and `rule.New` refuses any other namespace.
+`rule` picks a chain's family by its CAIP-2 namespace. It implements the `evm` family (Ethereum, BSC and other `eip155` chains), the `tron` family and the `solana` family, and `rule.New` refuses any other namespace.
 
-An EVM header commits to logs and state, so both are proven. A Tron header commits to transactions only: a record's transaction is proven to be in the block and to have succeeded, while its logs and a token's supply and balances rest on the signers.
+An EVM header commits to logs and state, so both are proven. A Tron header commits to transactions only: a record's transaction is proven to be in the block and to have succeeded, while its logs and a token's supply and balances rest on the signers. On Solana, what RPC returns about a block cannot be checked against its hash, so the header and the records rest on the signers. Solana skips slots, so a block's parent can be more than one slot below it.
 
 ## Test vectors
 
