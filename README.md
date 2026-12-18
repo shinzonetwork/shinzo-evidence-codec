@@ -10,13 +10,16 @@ Go library for the block statements Shinzo generators sign and the evidence host
 | `sig` | ES256K signature verification over a statement |
 | `merkle` | RFC 9162 Merkle tree hash with SHA-256 |
 | `evm` | EVM headers and block time, receipt and transaction records with their proofs, account and storage proofs |
-| `rule` | Decides whether enough of a chain's listed signers agree on a block, checking each signed claim against the documents held for it |
+| `tron` | Tron headers, transaction records with the proof that they are in the block, and readings of a token's supply and balances |
+| `rule` | Decides whether enough of a chain's listed signers agree on a block, checking each signed claim against the documents held for it, and reads a block's header, logs and agreed capture |
 
-`rule` picks a chain's family by its CAIP-2 namespace. It implements the `evm` family (Ethereum, BSC and other `eip155` chains), and `rule.New` refuses any other namespace.
+`rule` picks a chain's family by its CAIP-2 namespace. It implements the `evm` family (Ethereum, BSC and other `eip155` chains) and the `tron` family, and `rule.New` refuses any other namespace.
+
+An EVM header commits to logs and state, so both are proven. A Tron header commits to transactions only: a record's transaction is proven to be in the block and to have succeeded, while its logs and a token's supply and balances rest on the signers.
 
 ## Test vectors
 
-`testdata/vectors` holds one Ethereum and one BSC block: the node's answers (`*.node.json.gz`) and the codec's outputs for that block (`*.json`). Other implementations can check their outputs against these files.
+`testdata/vectors` holds one Ethereum, one BSC and one Tron block: the node's answers (`*.node.json.gz`) and the codec's outputs for that block (`*.json`). Other implementations can check their outputs against these files.
 
 ## Development
 

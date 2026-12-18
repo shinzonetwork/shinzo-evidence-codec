@@ -14,6 +14,8 @@ const (
 	Domain = "SHINZO/BLOCK/v1"
 	// FilterContractLog selects the transactions that emitted a log from a tracked contract.
 	FilterContractLog = "evm/contract-log/v1"
+	// FilterTronContractLog is FilterContractLog on Tron.
+	FilterTronContractLog = "tron/contract-log/v1"
 	// StatusFinalized is the only status a generator signs.
 	StatusFinalized = "finalized"
 )
@@ -40,7 +42,7 @@ type Statement struct {
 	Extractor    string
 	Filter       string
 	HeaderHash   [sha256.Size]byte // SHA-256 of the raw header
-	Items        uint64            // receipts in the block, on EVM chains
+	Items        uint64            // receipts in the block on EVM chains, transactions on Tron
 	Claims       []Claim           // one per tracked asset, including assets with no records
 	Captures     []Capture
 }

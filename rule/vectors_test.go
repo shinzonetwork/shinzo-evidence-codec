@@ -126,6 +126,7 @@ func TestVectors(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkVectorAccepted(t, s, raw, encoded, proof, stateProof)
+			checkVectorLogs(t, s, encoded, node.Receipts)
 
 			got := vectorOutputs{
 				RawHeader: raw, Records: encoded, RecordsRoot: root[:], Proof: proof, StateProof: stateProof,
@@ -188,6 +189,27 @@ func checkVectorAccepted(t *testing.T, s statement.Statement, raw, records, proo
 	})
 	if !v.Accepted || v.Block.Hash != s.Hash {
 		t.Fatalf("Check = accepted %v, reason %q, results %+v", v.Accepted, v.Reason, v.Results)
+	}
+}
+
+// checkVectorLogs checks that the rule reads every USD1 log of receipts back from the encoded records, in block order.
+func checkVectorLogs(t *testing.T, s statement.Statement, records []byte, receipts types.Receipts) {
+	t.Helper()
+	var want []Log
+	for i, r := range receipts {
+		for position, l := range r.Logs {
+			if strings.EqualFold(l.Address.Hex()[2:], usd1) {
+				want = append(want, Log{TransactionIndex: uint64(i), TransactionHash: r.TxHash, Position: uint64(position), Topics: l.Topics, Data: l.Data})
+			}
+		}
+	}
+	c, err := New(Config{Chain: s.Chain, Signers: newFixture(t).chain.Signers, Required: 1, Assets: []Asset{{ID: usd1, SupplySlot: "0x35"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, root, err := c.Logs(usd1, records)
+	if err != nil || root != s.Claims[0].Root || !reflect.DeepEqual(got, want) {
+		t.Errorf("Logs = %d logs with root %x, %v; want %d with root %x", len(got), root, err, len(want), s.Claims[0].Root)
 	}
 }
 
