@@ -350,7 +350,7 @@ func (c *Chain) headerChecks(s statement.Statement, h held) (blockChecks, string
 			continue
 		}
 		decoded, err := c.family.header(header.Raw)
-		if err == nil && decoded.matches(s) {
+		if err == nil && decoded.matches(s, c.family.formatHash) {
 			return c.family.block(decoded), ""
 		}
 		reason = ReasonBadHeader

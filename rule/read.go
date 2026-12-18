@@ -12,6 +12,7 @@ import (
 // BlockHeader is a decoded block header. ReceiptsRoot and StateRoot are zero on a chain whose headers have none.
 type BlockHeader struct {
 	Number           uint64
+	ParentNumber     uint64 // skipped slots can put it below Number-1
 	Hash             common.Hash
 	ParentHash       common.Hash
 	Time             uint64 // milliseconds
@@ -20,10 +21,10 @@ type BlockHeader struct {
 	StateRoot        common.Hash
 }
 
-// matches reports whether h is the header of the block s names.
-func (h BlockHeader) matches(s statement.Statement) bool {
-	return h.Hash.Hex() == s.Hash && h.ParentHash.Hex() == s.ParentHash && h.Number == s.Number &&
-		s.ParentNumber+1 == s.Number && h.Time == s.Timestamp
+// matches reports whether h is the header of the block s names. format writes a block hash the way s carries it.
+func (h BlockHeader) matches(s statement.Statement, format func(common.Hash) string) bool {
+	return format(h.Hash) == s.Hash && format(h.ParentHash) == s.ParentHash && h.Number == s.Number &&
+		h.ParentNumber == s.ParentNumber && h.Time == s.Timestamp
 }
 
 // Log is a log an asset emitted. Position counts every log of the transaction, whatever its contract.
