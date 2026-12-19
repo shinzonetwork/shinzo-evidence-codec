@@ -4,12 +4,16 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strings"
+
+	"github.com/ethereum/go-ethereum/common"
 )
 
 // family decodes and checks what differs between chain families. Its constructor validates the chain ID and assets once.
 type family interface {
 	// header decodes a raw header.
 	header(raw []byte) (BlockHeader, error)
+	// formatHash writes a block hash as the family's statements carry it.
+	formatHash(h common.Hash) string
 	// block returns the checks of the block with header h.
 	block(h BlockHeader) blockChecks
 	// logs decodes an asset's logs from its encoded records and returns the records' Merkle root.
@@ -33,6 +37,8 @@ func newFamily(c Config) (family, error) {
 		return newEVM(c)
 	case "tron":
 		return newTron(c)
+	case "solana":
+		return newSolana(c)
 	}
 	return nil, fmt.Errorf("%w: %q", ErrUnsupportedChain, c.Chain)
 }
