@@ -18,7 +18,7 @@ func testBalances() Balances {
 		ParentHash:  "0xbb",
 		Supply:      "1000",
 		Authorities: []Authority{{Role: RoleOwner, Address: "c3"}},
-		Accounts:    []Account{{Address: "a1", Balance: "5", Frozen: true}, {Address: "b2", Balance: "0"}},
+		Accounts:    []Account{{Address: "a1", Owner: "o1", Balance: "5", Frozen: true}, {Address: "b2", Balance: "0"}},
 	}
 }
 
@@ -37,8 +37,8 @@ func TestEncodeBalances(t *testing.T) {
 		"0000000000000001",
 		"0005", str("owner"), "0002", str("c3"),
 		"0000000000000002",
-		"0002", str("a1"), "0001", str("5"), "01",
-		"0002", str("b2"), "0001", str("0"), "00",
+		"0002", str("a1"), "0002", str("o1"), "0001", str("5"), "01",
+		"0002", str("b2"), "0000", "0001", str("0"), "00",
 	}, ""))
 	if err != nil {
 		t.Fatal(err)

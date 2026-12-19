@@ -22,9 +22,11 @@ type Authority struct {
 	Address string
 }
 
-// Account is an account's balance of the token, and whether the token has frozen it.
+// Account is an account's balance of the token, and whether the token has frozen it. On Solana the account is a token
+// account, and Owner is its owner as the token program records it; on other chains Owner is empty.
 type Account struct {
 	Address string
+	Owner   string
 	Balance string
 	Frozen  bool
 }
@@ -51,6 +53,7 @@ func (b Balances) Encode() ([]byte, error) {
 	e.u64(uint64(len(b.Accounts)))
 	for _, a := range b.Accounts {
 		e.str(a.Address)
+		e.str(a.Owner)
 		e.str(a.Balance)
 		e.flag(a.Frozen)
 	}
@@ -78,7 +81,7 @@ func DecodeBalances(raw []byte) (Balances, error) {
 		b.Authorities = append(b.Authorities, Authority{Role: d.str(), Address: d.str()})
 	}
 	for n := d.u64(); n > 0 && d.err == nil; n-- {
-		b.Accounts = append(b.Accounts, Account{Address: d.str(), Balance: d.str(), Frozen: d.flag()})
+		b.Accounts = append(b.Accounts, Account{Address: d.str(), Owner: d.str(), Balance: d.str(), Frozen: d.flag()})
 	}
 	if d.err != nil {
 		return Balances{}, d.err
