@@ -17,6 +17,10 @@ const (
 	BalanceDomain = "SHINZO/BALANCE/v1"
 	// RoleOwner names a token contract's owner among a balance statement's authorities.
 	RoleOwner = "owner"
+	// RoleMintAuthority names a Solana mint's mint authority among a balance statement's authorities.
+	RoleMintAuthority = "mintAuthority"
+	// RoleFreezeAuthority names a Solana mint's freeze authority among a balance statement's authorities.
+	RoleFreezeAuthority = "freezeAuthority"
 	// FilterContractLog selects the transactions that emitted a log from a tracked contract.
 	FilterContractLog = "evm/contract-log/v1"
 	// FilterTronContractLog is FilterContractLog on Tron.
