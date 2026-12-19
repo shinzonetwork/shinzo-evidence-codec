@@ -1,4 +1,5 @@
-// Package statement encodes the statement a generator signs for each block.
+// Package statement encodes what a generator signs: a statement for each block, and a balance statement for each read
+// of a token's balances.
 package statement
 
 import (
@@ -10,8 +11,12 @@ import (
 )
 
 const (
-	// Domain is the first field of every statement.
+	// Domain is the first field of every block statement.
 	Domain = "SHINZO/BLOCK/v1"
+	// BalanceDomain is the first field of every balance statement, so that neither kind decodes as the other.
+	BalanceDomain = "SHINZO/BALANCE/v1"
+	// RoleOwner names a token contract's owner among a balance statement's authorities.
+	RoleOwner = "owner"
 	// FilterContractLog selects the transactions that emitted a log from a tracked contract.
 	FilterContractLog = "evm/contract-log/v1"
 	// FilterTronContractLog is FilterContractLog on Tron.
@@ -23,13 +28,14 @@ const (
 	StatusFinalized = "finalized"
 )
 
-// Errors returned by Encode and Decode.
+// Errors returned when a statement is encoded or decoded.
 var (
 	ErrDomain       = errors.New("unknown statement domain")
-	ErrUnsorted     = errors.New("assets out of order or repeated")
+	ErrUnsorted     = errors.New("out of order or repeated")
 	ErrTruncated    = errors.New("statement ends early")
 	ErrTrailing     = errors.New("bytes after the statement")
 	ErrFieldTooLong = errors.New("string longer than 65535 bytes")
+	ErrFlag         = errors.New("flag byte is neither 0 nor 1")
 )
 
 // Statement is what a generator attests about one block. Strings are encoded with a uint16 length,
@@ -174,6 +180,14 @@ func (e *encoder) h32(h [sha256.Size]byte) {
 	e.b = append(e.b, h[:]...)
 }
 
+func (e *encoder) flag(v bool) {
+	if v {
+		e.b = append(e.b, 1)
+	} else {
+		e.b = append(e.b, 0)
+	}
+}
+
 const (
 	lengthSize = 2 // the uint16 before a string
 	uint64Size = 8
@@ -218,4 +232,17 @@ func (d *decoder) h32() [sha256.Size]byte {
 	var h [sha256.Size]byte
 	copy(h[:], d.next(sha256.Size))
 	return h
+}
+
+// flag reads a byte that must be 0 or 1, so that a statement has a single encoding.
+func (d *decoder) flag() bool {
+	p := d.next(1)
+	if p == nil {
+		return false
+	}
+	if p[0] > 1 {
+		d.err = fmt.Errorf("%w: %d", ErrFlag, p[0])
+		return false
+	}
+	return p[0] == 1
 }
