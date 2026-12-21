@@ -57,6 +57,13 @@ func (c *Chain) BlockHeader(raw []byte) (BlockHeader, error) {
 	return c.family.header(raw)
 }
 
+// FormatHash returns h in the text form the chain's statements use for a block's hash and its parent's: 0x and
+// lower-case hex on EVM chains and Tron, base58 on Solana. A caller compares a hash it holds with a statement's in this
+// form, as the rule does when it matches a held header with a statement.
+func (c *Chain) FormatHash(h common.Hash) string {
+	return c.family.formatHash(h)
+}
+
 // Logs decodes an asset's logs from its encoded records, in block order, and returns the records' Merkle root.
 func (c *Chain) Logs(asset string, records []byte) ([]Log, [sha256.Size]byte, error) {
 	return c.family.logs(asset, records)
