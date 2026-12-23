@@ -56,6 +56,12 @@ func (c *Chain) BlockHeader(raw []byte) (BlockHeader, error) {
 	return c.family.header(raw)
 }
 
+// FormatHash writes a block hash the way the chain's statements carry it: 0x and lower-case hex on Ethereum-style
+// chains and Tron, base58 on Solana.
+func (c *Chain) FormatHash(h common.Hash) string {
+	return c.family.formatHash(h)
+}
+
 // Logs decodes an asset's logs from its encoded records, in block order, and returns the records' Merkle root.
 func (c *Chain) Logs(asset string, records []byte) ([]Log, [sha256.Size]byte, error) {
 	return c.family.logs(asset, records)
