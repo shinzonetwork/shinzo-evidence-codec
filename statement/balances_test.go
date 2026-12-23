@@ -18,6 +18,7 @@ func testBalances() Balances {
 		ParentHash:  "0xbb",
 		Supply:      "1000",
 		Authorities: []Authority{{Role: RoleOwner, Address: "c3"}},
+		Owners:      []string{"o1", "o2"},
 		Accounts:    []Account{{Address: "a1", Owner: "o1", Balance: "5", Frozen: true}, {Address: "b2", Balance: "0"}},
 	}
 }
@@ -36,6 +37,8 @@ func TestEncodeBalances(t *testing.T) {
 		"0004", str("1000"),
 		"0000000000000001",
 		"0005", str("owner"), "0002", str("c3"),
+		"0000000000000002",
+		"0002", str("o1"), "0002", str("o2"),
 		"0000000000000002",
 		"0002", str("a1"), "0002", str("o1"), "0001", str("5"), "01",
 		"0002", str("b2"), "0000", "0001", str("0"), "00",
@@ -71,6 +74,8 @@ func TestEncodeBalancesRejects(t *testing.T) {
 		{"authorities out of order", func(b *Balances) {
 			b.Authorities = append(b.Authorities, Authority{Role: "freeze", Address: "d4"})
 		}},
+		{"owners out of order", func(b *Balances) { b.Owners[0], b.Owners[1] = b.Owners[1], b.Owners[0] }},
+		{"repeated owner", func(b *Balances) { b.Owners[1] = b.Owners[0] }},
 	}
 	for _, tc := range cases {
 		b := testBalances()
@@ -95,6 +100,7 @@ func TestDecodeBalancesRejects(t *testing.T) {
 		{"another domain", replaceOnce(t, encoded, "SHINZO/BALANCE/v1", "SHINZO/BALANCE/v2"), ErrDomain},
 		{"accounts out of order", replaceOnce(t, encoded, "b2", "a0"), ErrUnsorted},
 		{"repeated account", replaceOnce(t, encoded, "b2", "a1"), ErrUnsorted},
+		{"repeated owner", replaceOnce(t, encoded, "o2", "o1"), ErrUnsorted},
 		// a1's balance "5" is followed by its frozen flag.
 		{"flag that is not 0 or 1", replaceOnce(t, encoded, "5\x01", "5\x02"), ErrFlag},
 		{"trailing byte", append(bytes.Clone(encoded), 0), ErrTrailing},

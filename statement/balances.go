@@ -5,6 +5,10 @@ import "fmt"
 // Balances is what a generator attests about one read of a token at one block: its supply, the accounts with authority
 // over it, and the balances of the accounts the read asked for. Amounts are decimal, in base units. It is encoded like
 // Statement, and a flag as one byte, 0 or 1.
+//
+// On Solana a read can also name owners. The generator looks up each owner's token accounts of the token, and Accounts
+// then also holds every account it found that the same owner still held at the read's block. Owners is empty on other
+// chains.
 type Balances struct {
 	Chain       string // CAIP-2 chain ID
 	Token       string
@@ -13,6 +17,7 @@ type Balances struct {
 	ParentHash  string
 	Supply      string
 	Authorities []Authority
+	Owners      []string
 	Accounts    []Account
 }
 
@@ -31,8 +36,8 @@ type Account struct {
 	Frozen  bool
 }
 
-// Encode returns the bytes a generator signs. Authorities must be sorted by role and accounts by address, each without
-// repeats.
+// Encode returns the bytes a generator signs. Authorities must be sorted by role, owners in ascending order and accounts
+// by address, each without repeats.
 func (b Balances) Encode() ([]byte, error) {
 	if err := b.checkOrder(); err != nil {
 		return nil, err
@@ -49,6 +54,10 @@ func (b Balances) Encode() ([]byte, error) {
 	for _, a := range b.Authorities {
 		e.str(a.Role)
 		e.str(a.Address)
+	}
+	e.u64(uint64(len(b.Owners)))
+	for _, o := range b.Owners {
+		e.str(o)
 	}
 	e.u64(uint64(len(b.Accounts)))
 	for _, a := range b.Accounts {
@@ -81,6 +90,9 @@ func DecodeBalances(raw []byte) (Balances, error) {
 		b.Authorities = append(b.Authorities, Authority{Role: d.str(), Address: d.str()})
 	}
 	for n := d.u64(); n > 0 && d.err == nil; n-- {
+		b.Owners = append(b.Owners, d.str())
+	}
+	for n := d.u64(); n > 0 && d.err == nil; n-- {
 		b.Accounts = append(b.Accounts, Account{Address: d.str(), Owner: d.str(), Balance: d.str(), Frozen: d.flag()})
 	}
 	if d.err != nil {
@@ -99,6 +111,11 @@ func (b Balances) checkOrder() error {
 	for i := 1; i < len(b.Authorities); i++ {
 		if b.Authorities[i].Role <= b.Authorities[i-1].Role {
 			return fmt.Errorf("authority %q: %w", b.Authorities[i].Role, ErrUnsorted)
+		}
+	}
+	for i := 1; i < len(b.Owners); i++ {
+		if b.Owners[i] <= b.Owners[i-1] {
+			return fmt.Errorf("owner %q: %w", b.Owners[i], ErrUnsorted)
 		}
 	}
 	for i := 1; i < len(b.Accounts); i++ {
