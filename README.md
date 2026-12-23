@@ -1,12 +1,12 @@
 # shinzo-evidence-codec
 
-Go library for the block statements Shinzo generators sign and the evidence hosts check them against.
+Go library for the statements Shinzo generators sign and the evidence hosts check them against.
 
 ## Packages
 
 | package | contents |
 | --- | --- |
-| `statement` | Encoding and decoding of the statement a generator signs for each block |
+| `statement` | Encoding and decoding of what a generator signs: a statement for each block, and a balance statement for each read of a token's balances |
 | `sig` | ES256K signature verification over a statement |
 | `merkle` | RFC 9162 Merkle tree hash with SHA-256 |
 | `evm` | EVM headers and block time, receipt and transaction records with their proofs, account and storage proofs |
