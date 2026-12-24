@@ -15,7 +15,7 @@ var (
 // Kind is what a token-program instruction does.
 type Kind int
 
-// The kinds DecodeInstruction returns. Other covers every other instruction: initializing a mint, account or multisig,
+// The kinds DecodeInstruction returns. Other covers every other instruction: initializing a mint or multisig,
 // approving or revoking a delegate, closing an account, returning a size or converting an amount, and the instructions
 // that act on wrapped SOL alone or move only lamports. None of these changes a balance of any mint but wrapped SOL.
 const (
@@ -26,6 +26,7 @@ const (
 	Freeze
 	Thaw
 	SetAuthority
+	InitializeAccount
 )
 
 // AuthorityType is the authority a SetAuthority changes, numbered as the token program numbers them.
@@ -45,12 +46,13 @@ type Operation struct {
 	// Source is the account a Transfer or Burn takes tokens from, and Destination the account a Transfer or MintTo
 	// adds them to.
 	Source, Destination [32]byte
-	// Mint is the mint a MintTo, Burn, Freeze or Thaw names, or a Transfer made with TransferChecked. A plain Transfer
-	// names no mint, and its Mint is zero.
+	// Mint is the mint a MintTo, Burn, Freeze, Thaw or InitializeAccount names, or a Transfer made with TransferChecked.
+	// A plain Transfer names no mint, and its Mint is zero.
 	Mint [32]byte
 	// Amount is what a Transfer, MintTo or Burn moves, in base units.
 	Amount uint64
-	// Account is the account a Freeze or Thaw applies to, or the mint or account whose authority a SetAuthority changes.
+	// Account is the account a Freeze or Thaw applies to, the account an InitializeAccount opens, or the mint or account
+	// whose authority a SetAuthority changes.
 	Account [32]byte
 	// AuthorityType is the authority a SetAuthority changes, and NewAuthority its new holder, nil when it is removed.
 	AuthorityType AuthorityType
@@ -168,8 +170,9 @@ func decodeOperation(accounts [][32]byte, data []byte) (Operation, error) {
 		return operation(Thaw, accounts, roleAccount, roleMint)
 	case tagSetAuthority:
 		return decodeSetAuthority(accounts, data)
-	case tagInitializeMint, tagInitializeMint2, tagInitializeAccount, tagInitializeAccount2, tagInitializeAccount3,
-		tagInitializeMultisig, tagInitializeMultisig2, tagInitializeImmutableOwner,
+	case tagInitializeAccount, tagInitializeAccount2, tagInitializeAccount3:
+		return operation(InitializeAccount, accounts, roleAccount, roleMint)
+	case tagInitializeMint, tagInitializeMint2, tagInitializeMultisig, tagInitializeMultisig2, tagInitializeImmutableOwner,
 		tagApprove, tagApproveChecked, tagRevoke,
 		tagGetAccountDataSize, tagAmountToUIAmount, tagUIAmountToAmount,
 		// An account must hold no tokens to close, unless its mint is wrapped SOL.
