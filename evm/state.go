@@ -1,6 +1,7 @@
 package evm
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -90,6 +91,25 @@ func EncodeStateProof(p AccountProof) ([]byte, error) {
 		sp.Storage[i] = slotProof{Slot: common.Hash(s.Key), Nodes: nodeBytes(s.Proof)}
 	}
 	return rlp.EncodeToBytes(sp)
+}
+
+// MergeStateProofs joins proofs from EncodeStateProof of one account at one state root, each of some of its slots, into
+// one proof of all their slots. Their account nodes must be the same, as they are for one account at one root.
+func MergeStateProofs(proofs [][]byte) ([]byte, error) {
+	var merged stateProof
+	for i, proof := range proofs {
+		var sp stateProof
+		if err := rlp.DecodeBytes(proof, &sp); err != nil {
+			return nil, fmt.Errorf("proof %d: %w: %w", i, ErrProof, err)
+		}
+		if i == 0 {
+			merged.Account = sp.Account
+		} else if !slices.EqualFunc(sp.Account, merged.Account, bytes.Equal) {
+			return nil, fmt.Errorf("proof %d: %w: its account nodes are not the first proof's", i, ErrProof)
+		}
+		merged.Storage = append(merged.Storage, sp.Storage...)
+	}
+	return rlp.EncodeToBytes(merged)
 }
 
 // VerifyStateCapture checks a proof from EncodeStateProof against stateRoot and returns the value of contract's
