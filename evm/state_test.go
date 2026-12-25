@@ -273,3 +273,39 @@ func loadStateFixture(t *testing.T, name string) stateFixture {
 	}
 	return f
 }
+
+// A proof of each of two slots, merged, proves both. Proofs whose account nodes differ are not of one account at one
+// root.
+func TestMergeStateProofs(t *testing.T) {
+	t.Parallel()
+	f := loadStateFixture(t, "ethereum-usd1-proof.json")
+	supply, balance := new(big.Int).SetBytes(f.EthCallTotalSupply), new(big.Int).SetBytes(f.EthCallOwnerBalance)
+	slotProofs := func(alterSecond func(*AccountProof)) [][]byte {
+		var proofs [][]byte
+		for i := range f.Proof.StorageProof {
+			p := AccountProof{AccountProof: f.Proof.AccountProof, StorageProof: f.Proof.StorageProof[i : i+1]}
+			if i == 1 {
+				alterSecond(&p)
+			}
+			proof, err := EncodeStateProof(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proofs = append(proofs, proof)
+		}
+		return proofs
+	}
+	dropAccountNode := func(p *AccountProof) { p.AccountProof = p.AccountProof[:len(p.AccountProof)-1] }
+
+	merged, err := MergeStateProofs(slotProofs(func(*AccountProof) {}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := VerifyStorage(f.StateRoot, f.Contract, []common.Hash{f.OwnerBalanceSlot, f.SupplySlot}, merged)
+	if err != nil || got[0].Cmp(balance) != 0 || got[1].Cmp(supply) != 0 {
+		t.Errorf("VerifyStorage of the merged proof = %v, %v, want %s and %s", got, err, balance, supply)
+	}
+	if _, err := MergeStateProofs(slotProofs(dropAccountNode)); !errors.Is(err, ErrProof) {
+		t.Errorf("MergeStateProofs with other account nodes = %v, want %v", err, ErrProof)
+	}
+}
