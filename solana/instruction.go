@@ -54,8 +54,11 @@ type Operation struct {
 	// Account is the account a Freeze or Thaw applies to, the account an InitializeAccount opens, or the mint or account
 	// whose authority a SetAuthority changes.
 	Account [32]byte
-	// AuthorityType is the authority a SetAuthority changes, and NewAuthority its new holder, nil when it is removed.
+	// AuthorityType is the authority a SetAuthority changes. Authority is the key that approves the change, and
+	// NewAuthority is the new holder, nil when the authority is removed. Only an account's owner can give the account a
+	// new owner, so for AuthorityAccountOwner, Authority is the previous owner.
 	AuthorityType AuthorityType
+	Authority     [32]byte
 	NewAuthority  *[32]byte
 }
 
@@ -110,6 +113,7 @@ const (
 	roleDestination
 	roleMint
 	roleAccount
+	roleAuthority
 )
 
 // DecodeInstruction returns what a token-program instruction does: one operation, or one per part of a batch. Account
@@ -200,7 +204,7 @@ func decodeOperation(accounts [][32]byte, data []byte) (Operation, error) {
 
 // decodeSetAuthority decodes SetAuthority, whose accounts are the mint or account and its current authority.
 func decodeSetAuthority(accounts [][32]byte, data []byte) (Operation, error) {
-	op, err := operation(SetAuthority, accounts, roleAccount)
+	op, err := operation(SetAuthority, accounts, roleAccount, roleAuthority)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -239,6 +243,8 @@ func operation(kind Kind, accounts [][32]byte, roles ...role) (Operation, error)
 			op.Mint = accounts[i]
 		case roleAccount:
 			op.Account = accounts[i]
+		case roleAuthority:
+			op.Authority = accounts[i]
 		}
 	}
 	return op, nil
