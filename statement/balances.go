@@ -22,8 +22,13 @@ const (
 //
 // On Solana a read can also name owners. Owners lists them, so an owner with no token accounts still shows that it was
 // asked for. The generator looks up each owner's token accounts of the token at a finalized block no later than
-// Number, and Accounts then also holds each account found that one of Owners holds at Number. An account opened
-// between the lookup and Number is not listed. Owners is empty on other chains.
+// Number, and Accounts then also holds each account found that one of Owners holds at Number. Accounts leaves out an
+// account that an owner opened or received after its lookup, and one that an owner closed, or gave to someone not in
+// Owners, before Number. Owners is empty on other chains.
+//
+// If an account asked for by its address does not exist at Number, its entry has balance "0" and, on Solana, an empty
+// Owner. If an address asked for on Solana holds something other than a token account of Token, the generator refuses
+// the read and signs nothing.
 type Balances struct {
 	Chain       string // CAIP-2 chain ID
 	Token       string // the token's address
@@ -33,7 +38,10 @@ type Balances struct {
 	Supply      string
 	Authorities []Authority
 	Owners      []string
-	Accounts    []Account
+	// LookupNumber is the lowest block at which the generator looked up an owner's token accounts. It is 0 when Owners is
+	// empty.
+	LookupNumber uint64
+	Accounts     []Account
 }
 
 // Authority is an account with authority over the token, named by its role: RoleOwner on Tron, RoleMintAuthority or
@@ -55,7 +63,7 @@ type Account struct {
 // Encode returns the bytes a generator signs. Authorities must be sorted by role, owners in ascending order and accounts
 // by address, each without repeats.
 func (b Balances) Encode() ([]byte, error) {
-	if err := b.checkOrder(); err != nil {
+	if err := b.check(); err != nil {
 		return nil, err
 	}
 	var e encoder
@@ -75,6 +83,7 @@ func (b Balances) Encode() ([]byte, error) {
 	for _, o := range b.Owners {
 		e.str(o)
 	}
+	e.u64(b.LookupNumber)
 	e.u64(uint64(len(b.Accounts)))
 	for _, a := range b.Accounts {
 		e.str(a.Address)
@@ -108,6 +117,7 @@ func DecodeBalances(raw []byte) (Balances, error) {
 	for n := d.u64(); n > 0 && d.err == nil; n-- {
 		b.Owners = append(b.Owners, d.str())
 	}
+	b.LookupNumber = d.u64()
 	for n := d.u64(); n > 0 && d.err == nil; n-- {
 		b.Accounts = append(b.Accounts, Account{Address: d.str(), Owner: d.str(), Balance: d.str(), Frozen: d.flag()})
 	}
@@ -117,13 +127,16 @@ func DecodeBalances(raw []byte) (Balances, error) {
 	if len(d.b) > 0 {
 		return Balances{}, fmt.Errorf("%w: %d", ErrTrailing, len(d.b))
 	}
-	if err := b.checkOrder(); err != nil {
+	if err := b.check(); err != nil {
 		return Balances{}, err
 	}
 	return b, nil
 }
 
-func (b Balances) checkOrder() error {
+func (b Balances) check() error {
+	if (b.LookupNumber == 0) != (len(b.Owners) == 0) || b.LookupNumber > b.Number {
+		return fmt.Errorf("%w: %d for %d owners read at %d", ErrLookup, b.LookupNumber, len(b.Owners), b.Number)
+	}
 	for i := 1; i < len(b.Authorities); i++ {
 		if b.Authorities[i].Role <= b.Authorities[i-1].Role {
 			return fmt.Errorf("authority %q: %w", b.Authorities[i].Role, ErrUnsorted)

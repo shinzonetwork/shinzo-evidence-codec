@@ -11,15 +11,16 @@ import (
 
 func testBalances() Balances {
 	return Balances{
-		Chain:       "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
-		Token:       "t1",
-		Number:      7,
-		Hash:        "0xaa",
-		ParentHash:  "0xbb",
-		Supply:      "1000",
-		Authorities: []Authority{{Role: RoleFreezeAuthority, Address: "c3"}},
-		Owners:      []string{"o1", "o2"},
-		Accounts:    []Account{{Address: "a1", Owner: "o1", Balance: "5", Frozen: true}, {Address: "b2", Balance: "0"}},
+		Chain:        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+		Token:        "t1",
+		Number:       7,
+		Hash:         "0xaa",
+		ParentHash:   "0xbb",
+		Supply:       "1000",
+		Authorities:  []Authority{{Role: RoleFreezeAuthority, Address: "c3"}},
+		Owners:       []string{"o1", "o2"},
+		LookupNumber: 6,
+		Accounts:     []Account{{Address: "a1", Owner: "o1", Balance: "5", Frozen: true}, {Address: "b2", Balance: "0"}},
 	}
 }
 
@@ -39,6 +40,7 @@ func TestEncodeBalances(t *testing.T) {
 		"000f", str("freezeAuthority"), "0002", str("c3"),
 		"0000000000000002",
 		"0002", str("o1"), "0002", str("o2"),
+		"0000000000000006",
 		"0000000000000002",
 		"0002", str("a1"), "0002", str("o1"), "0001", str("5"), "01",
 		"0002", str("b2"), "0000", "0001", str("0"), "00",
@@ -114,6 +116,28 @@ func TestDecodeBalancesRejects(t *testing.T) {
 		if _, err := DecodeBalances(encoded[:i]); !errors.Is(err, ErrTruncated) {
 			t.Errorf("first %d bytes: DecodeBalances = %v, want %v", i, err, ErrTruncated)
 		}
+	}
+}
+
+// A statement that names owners must have a LookupNumber no later than the read's block, and one without owners must
+// have none.
+func TestBalancesLookup(t *testing.T) {
+	t.Parallel()
+	for name, alter := range map[string]func(b *Balances){
+		"owners without a lookup": func(b *Balances) { b.LookupNumber = 0 },
+		"a lookup after the read": func(b *Balances) { b.LookupNumber = 8 },
+		"a lookup without owners": func(b *Balances) { b.Owners = nil },
+	} {
+		b := testBalances()
+		alter(&b)
+		if _, err := b.Encode(); !errors.Is(err, ErrLookup) {
+			t.Errorf("%s: Encode = %v, want %v", name, err, ErrLookup)
+		}
+	}
+	atRead := testBalances()
+	atRead.LookupNumber = atRead.Number
+	if _, err := atRead.Encode(); err != nil {
+		t.Errorf("a lookup at the read's block: Encode = %v", err)
 	}
 }
 

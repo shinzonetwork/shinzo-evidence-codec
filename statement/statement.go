@@ -33,6 +33,7 @@ var (
 	ErrTrailing     = errors.New("bytes after the statement")
 	ErrFieldTooLong = errors.New("string longer than 65535 bytes")
 	ErrFlag         = errors.New("flag byte is neither 0 nor 1")
+	ErrLookup       = errors.New("the owners' lookup block is missing, is after the read's block, or is set without owners")
 )
 
 // Statement is what a generator attests about one block. Strings are encoded with a uint16 length,

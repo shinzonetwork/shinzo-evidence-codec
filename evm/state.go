@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"slices"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -109,13 +108,17 @@ func VerifyStorage(stateRoot common.Hash, contract common.Address, slots []commo
 	if err := rlp.DecodeBytes(proof, &sp); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrProof, err)
 	}
-	nodes := make([][][]byte, len(slots))
-	for i, slot := range slots {
-		j := slices.IndexFunc(sp.Storage, func(s slotProof) bool { return s.Slot == slot })
-		if j < 0 {
+	// If the proof lists a slot twice, the first entry counts.
+	nodes := make(map[common.Hash][][]byte, len(sp.Storage))
+	for _, s := range sp.Storage {
+		if _, ok := nodes[s.Slot]; !ok {
+			nodes[s.Slot] = s.Nodes
+		}
+	}
+	for _, slot := range slots {
+		if _, ok := nodes[slot]; !ok {
 			return nil, fmt.Errorf("slot %s: %w", slot, ErrSlotNotProven)
 		}
-		nodes[i] = sp.Storage[j].Nodes
 	}
 	account, err := provenAccount(stateRoot, contract, sp.Account)
 	if err != nil {
@@ -130,7 +133,7 @@ func VerifyStorage(stateRoot common.Hash, contract common.Address, slots []commo
 		return values, nil
 	}
 	for i, slot := range slots {
-		valueRLP, err := trie.VerifyProof(account.Root, crypto.Keccak256(slot.Bytes()), proofSet(nodes[i]))
+		valueRLP, err := trie.VerifyProof(account.Root, crypto.Keccak256(slot.Bytes()), proofSet(nodes[slot]))
 		if err != nil {
 			return nil, fmt.Errorf("slot %s: %w: %w", slot, ErrProof, err)
 		}
