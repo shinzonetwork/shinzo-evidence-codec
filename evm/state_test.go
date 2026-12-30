@@ -275,7 +275,7 @@ func loadStateFixture(t *testing.T, name string) stateFixture {
 }
 
 // A proof of each of two slots, merged, proves both. Proofs whose account nodes differ are not of one account at one
-// root.
+// root, and are refused. So is an empty list.
 func TestMergeStateProofs(t *testing.T) {
 	t.Parallel()
 	f := loadStateFixture(t, "ethereum-usd1-proof.json")
@@ -307,5 +307,8 @@ func TestMergeStateProofs(t *testing.T) {
 	}
 	if _, err := MergeStateProofs(slotProofs(dropAccountNode)); !errors.Is(err, ErrProof) {
 		t.Errorf("MergeStateProofs with other account nodes = %v, want %v", err, ErrProof)
+	}
+	if _, err := MergeStateProofs(nil); !errors.Is(err, ErrProof) {
+		t.Errorf("MergeStateProofs of no proofs = %v, want %v", err, ErrProof)
 	}
 }

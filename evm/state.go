@@ -94,8 +94,12 @@ func EncodeStateProof(p AccountProof) ([]byte, error) {
 }
 
 // MergeStateProofs joins proofs from EncodeStateProof of one account at one state root, each of some of its slots, into
-// one proof of all their slots. Their account nodes must be the same, as they are for one account at one root.
+// one proof of all their slots. Their account nodes must be the same, as they are for one account at one root. It
+// refuses an empty list.
 func MergeStateProofs(proofs [][]byte) ([]byte, error) {
+	if len(proofs) == 0 {
+		return nil, fmt.Errorf("%w: no proofs to merge", ErrProof)
+	}
 	var merged stateProof
 	for i, proof := range proofs {
 		var sp stateProof
