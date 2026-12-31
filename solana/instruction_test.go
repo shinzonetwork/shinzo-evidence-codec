@@ -84,18 +84,33 @@ func TestDecodeInstruction(t *testing.T) {
 			nil,
 		},
 		{"ThawAccount", [][32]byte{a, b, c}, []byte{11}, []Operation{{Kind: Thaw, Account: a, Mint: b}}, nil},
+		{"InitializeAccount", [][32]byte{a, b, c, d}, []byte{1}, []Operation{{Kind: InitializeAccount, Account: a, Mint: b}}, nil},
+		{
+			"InitializeAccount2",
+			[][32]byte{a, b, c},
+			slices.Concat([]byte{16}, holder[:]),
+			[]Operation{{Kind: InitializeAccount, Account: a, Mint: b}},
+			nil,
+		},
+		{
+			"InitializeAccount3",
+			[][32]byte{a, b},
+			slices.Concat([]byte{18}, holder[:]),
+			[]Operation{{Kind: InitializeAccount, Account: a, Mint: b}},
+			nil,
+		},
 		{
 			"SetAuthority to a new holder",
 			[][32]byte{a, b},
 			slices.Concat([]byte{6, 1, 1}, holder[:]),
-			[]Operation{{Kind: SetAuthority, Account: a, AuthorityType: AuthorityFreezeAccount, NewAuthority: &holder}},
+			[]Operation{{Kind: SetAuthority, Account: a, AuthorityType: AuthorityFreezeAccount, Authority: b, NewAuthority: &holder}},
 			nil,
 		},
 		{
 			"SetAuthority to no one",
 			[][32]byte{a, b},
 			[]byte{6, 0, 0},
-			[]Operation{{Kind: SetAuthority, Account: a, AuthorityType: AuthorityMintTokens}},
+			[]Operation{{Kind: SetAuthority, Account: a, AuthorityType: AuthorityMintTokens, Authority: b}},
 			nil,
 		},
 		{
@@ -112,9 +127,21 @@ func TestDecodeInstruction(t *testing.T) {
 			[]Operation{{Kind: Transfer, Source: a, Destination: b, Amount: 2_500_000}, {Kind: Other}},
 			nil,
 		},
+		{
+			"a batch of a transfer and a new owner for another account",
+			[][32]byte{a, b, c, d, e},
+			slices.Concat([]byte{255, 3, 9, 3}, amount, []byte{2, 35, 6, 2, 1}, holder[:]),
+			[]Operation{
+				{Kind: Transfer, Source: a, Destination: b, Amount: 2_500_000},
+				{Kind: SetAuthority, Account: d, AuthorityType: AuthorityAccountOwner, Authority: e, NewAuthority: &holder},
+			},
+			nil,
+		},
 		{"no data", [][32]byte{a}, nil, nil, ErrMalformedInstruction},
 		{"an amount one byte short", [][32]byte{a, b, c}, slices.Concat([]byte{3}, amount[:7]), nil, ErrMalformedInstruction},
 		{"TransferChecked naming two accounts", [][32]byte{a, b}, slices.Concat([]byte{12}, amount, []byte{6}), nil, ErrMalformedInstruction},
+		{"InitializeAccount3 naming one account", [][32]byte{a}, slices.Concat([]byte{18}, holder[:]), nil, ErrMalformedInstruction},
+		{"SetAuthority naming one account", [][32]byte{a}, []byte{6, 0, 0}, nil, ErrMalformedInstruction},
 		{"an authority type above 3", [][32]byte{a, b}, []byte{6, 4, 0}, nil, ErrMalformedInstruction},
 		{"a new holder without its key", [][32]byte{a, b}, slices.Concat([]byte{6, 0, 1}, holder[:31]), nil, ErrMalformedInstruction},
 		{"a new authority flag of 2", [][32]byte{a, b}, slices.Concat([]byte{6, 0, 2}, holder[:]), nil, ErrMalformedInstruction},
@@ -177,7 +204,7 @@ func TestDecodeInstructionMainnet(t *testing.T) {
 						unexplained[op.Source] += amount
 					case Freeze, Thaw:
 						named = [][32]byte{op.Account}
-					case Other, SetAuthority:
+					case Other, SetAuthority, InitializeAccount:
 					}
 					mint := op.Mint
 					if mint == ([32]byte{}) && len(named) > 0 {

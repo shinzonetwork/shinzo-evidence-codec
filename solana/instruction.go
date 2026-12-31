@@ -15,9 +15,9 @@ var (
 // Kind is what a token-program instruction does.
 type Kind int
 
-// The kinds DecodeInstruction returns. Other covers every other instruction: initializing a mint, account or multisig,
-// approving or revoking a delegate, closing an account, returning a size or converting an amount, and the instructions
-// that act on wrapped SOL alone or move only lamports. None of these changes a balance of any mint but wrapped SOL.
+// The kinds DecodeInstruction returns. Other covers every other instruction: initializing a mint, a multisig or an
+// account's immutable owner, approving or revoking a delegate, closing an account, returning a size or converting an
+// amount, and the instructions that act on wrapped SOL alone or move only lamports. None of these changes a balance of any mint but wrapped SOL.
 const (
 	Other Kind = iota
 	Transfer
@@ -26,6 +26,7 @@ const (
 	Freeze
 	Thaw
 	SetAuthority
+	InitializeAccount
 )
 
 // AuthorityType is the authority a SetAuthority changes, numbered as the token program numbers them.
@@ -45,15 +46,19 @@ type Operation struct {
 	// Source is the account a Transfer or Burn takes tokens from, and Destination the account a Transfer or MintTo
 	// adds them to.
 	Source, Destination [32]byte
-	// Mint is the mint a MintTo, Burn, Freeze or Thaw names, or a Transfer made with TransferChecked. A plain Transfer
-	// names no mint, and its Mint is zero.
+	// Mint is the mint a MintTo, Burn, Freeze, Thaw or InitializeAccount names, or a Transfer made with TransferChecked.
+	// A plain Transfer names no mint, and its Mint is zero.
 	Mint [32]byte
 	// Amount is what a Transfer, MintTo or Burn moves, in base units.
 	Amount uint64
-	// Account is the account a Freeze or Thaw applies to, or the mint or account whose authority a SetAuthority changes.
+	// Account is the account a Freeze or Thaw applies to, the account an InitializeAccount opens, or the mint or account
+	// whose authority a SetAuthority changes.
 	Account [32]byte
-	// AuthorityType is the authority a SetAuthority changes, and NewAuthority its new holder, nil when it is removed.
+	// AuthorityType is the authority a SetAuthority changes. Authority is the key that approves the change, and
+	// NewAuthority is the new holder, nil when the authority is removed. Only an account's owner can give the account a
+	// new owner, so for AuthorityAccountOwner, Authority is the previous owner.
 	AuthorityType AuthorityType
+	Authority     [32]byte
 	NewAuthority  *[32]byte
 }
 
@@ -108,6 +113,7 @@ const (
 	roleDestination
 	roleMint
 	roleAccount
+	roleAuthority
 )
 
 // DecodeInstruction returns what a token-program instruction does: one operation, or one per part of a batch. Account
@@ -172,8 +178,9 @@ func decodeOperation(accounts [][32]byte, data []byte) (Operation, error) {
 		return operation(Thaw, accounts, roleAccount, roleMint)
 	case tagSetAuthority:
 		return decodeSetAuthority(accounts, data)
-	case tagInitializeMint, tagInitializeMint2, tagInitializeAccount, tagInitializeAccount2, tagInitializeAccount3,
-		tagInitializeMultisig, tagInitializeMultisig2, tagInitializeImmutableOwner,
+	case tagInitializeAccount, tagInitializeAccount2, tagInitializeAccount3:
+		return operation(InitializeAccount, accounts, roleAccount, roleMint)
+	case tagInitializeMint, tagInitializeMint2, tagInitializeMultisig, tagInitializeMultisig2, tagInitializeImmutableOwner,
 		tagApprove, tagApproveChecked, tagRevoke,
 		tagGetAccountDataSize, tagAmountToUIAmount, tagUIAmountToAmount,
 		// An account must hold no tokens to close, unless its mint is wrapped SOL.
@@ -197,7 +204,7 @@ func decodeOperation(accounts [][32]byte, data []byte) (Operation, error) {
 
 // decodeSetAuthority decodes SetAuthority, whose accounts are the mint or account and its current authority.
 func decodeSetAuthority(accounts [][32]byte, data []byte) (Operation, error) {
-	op, err := operation(SetAuthority, accounts, roleAccount)
+	op, err := operation(SetAuthority, accounts, roleAccount, roleAuthority)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -236,6 +243,8 @@ func operation(kind Kind, accounts [][32]byte, roles ...role) (Operation, error)
 			op.Mint = accounts[i]
 		case roleAccount:
 			op.Account = accounts[i]
+		case roleAuthority:
+			op.Authority = accounts[i]
 		}
 	}
 	return op, nil
