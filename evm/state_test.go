@@ -115,6 +115,52 @@ func TestVerifyStateCaptureEmptyStorage(t *testing.T) {
 	}
 }
 
+// The values come back in the order the slots are asked for, and a failure at any slot fails the call. The fixture
+// proves the supply slot first.
+func TestVerifyStorage(t *testing.T) {
+	t.Parallel()
+	f := loadStateFixture(t, "ethereum-usd1-proof.json")
+	supply, balance := new(big.Int).SetBytes(f.EthCallTotalSupply), new(big.Int).SetBytes(f.EthCallOwnerBalance)
+	dropSupplyNode := func(p *AccountProof) {
+		nodes := p.StorageProof[0].Proof
+		p.StorageProof[0].Proof = nodes[:len(nodes)-1]
+	}
+	cases := []struct {
+		name    string
+		alter   func(p *AccountProof)
+		slots   []common.Hash
+		want    []*big.Int
+		wantErr error
+	}{
+		{"in proof order", func(*AccountProof) {}, []common.Hash{f.SupplySlot, f.OwnerBalanceSlot}, []*big.Int{supply, balance}, nil},
+		{"reversed", func(*AccountProof) {}, []common.Hash{f.OwnerBalanceSlot, f.SupplySlot}, []*big.Int{balance, supply}, nil},
+		{"last slot without an entry", func(*AccountProof) {}, []common.Hash{f.SupplySlot, common.HexToHash("0x34")}, nil, ErrSlotNotProven},
+		{"last slot's node dropped", dropSupplyNode, []common.Hash{f.OwnerBalanceSlot, f.SupplySlot}, nil, ErrProof},
+	}
+	for _, tc := range cases {
+		p := loadStateFixture(t, "ethereum-usd1-proof.json").Proof
+		tc.alter(&p)
+		proof, err := EncodeStateProof(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := VerifyStorage(f.StateRoot, f.Contract, tc.slots, proof)
+		if !errors.Is(err, tc.wantErr) {
+			t.Errorf("%s: VerifyStorage = %v, want %v", tc.name, err, tc.wantErr)
+			continue
+		}
+		if len(got) != len(tc.want) {
+			t.Errorf("%s: VerifyStorage returned %d values, want %d", tc.name, len(got), len(tc.want))
+			continue
+		}
+		for i := range got {
+			if got[i].Cmp(tc.want[i]) != 0 {
+				t.Errorf("%s: value %d = %s, want %s", tc.name, i, got[i], tc.want[i])
+			}
+		}
+	}
+}
+
 // Both fixtures are from Ethereum block 26377355, where eth_getBalance answered 0x2ff7101b77259c1d7e1 for the zero
 // address. The other is a random address that is not in the state at that block.
 func TestVerifyAccountBalance(t *testing.T) {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"slices"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -17,7 +16,7 @@ import (
 	"github.com/ethereum/go-ethereum/trie"
 )
 
-// Errors returned by VerifyStateCapture, besides ErrProof.
+// Errors returned by VerifyStateCapture and VerifyStorage, besides ErrProof.
 var (
 	ErrAccountNotInState = errors.New("account does not exist in the proven state")
 	ErrSlotNotProven     = errors.New("proof has no entry for the slot")
@@ -92,38 +91,62 @@ func EncodeStateProof(p AccountProof) ([]byte, error) {
 	return rlp.EncodeToBytes(sp)
 }
 
-// VerifyStateCapture checks a proof from EncodeStateProof against stateRoot and returns the value of contract's
-// storage slot. The proof's entry for slot supplies only the nodes; a slot absent from storage is proven to hold zero.
+// VerifyStateCapture is VerifyStorage for one slot.
 func VerifyStateCapture(stateRoot common.Hash, contract common.Address, slot common.Hash, proof []byte) (*big.Int, error) {
+	values, err := VerifyStorage(stateRoot, contract, []common.Hash{slot}, proof)
+	if err != nil {
+		return nil, err
+	}
+	return values[0], nil
+}
+
+// VerifyStorage checks a proof from EncodeStateProof against stateRoot and returns the values of contract's storage
+// slots, in the order of slots. The proof's entries supply only the nodes; a slot absent from storage is proven to hold
+// zero. It decodes the proof and proves the account once for all of slots, and fails if any slot fails.
+func VerifyStorage(stateRoot common.Hash, contract common.Address, slots []common.Hash, proof []byte) ([]*big.Int, error) {
 	var sp stateProof
 	if err := rlp.DecodeBytes(proof, &sp); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrProof, err)
 	}
-	i := slices.IndexFunc(sp.Storage, func(s slotProof) bool { return s.Slot == slot })
-	if i < 0 {
-		return nil, fmt.Errorf("slot %s: %w", slot, ErrSlotNotProven)
+	// If the proof lists a slot twice, the first entry counts.
+	nodes := make(map[common.Hash][][]byte, len(sp.Storage))
+	for _, s := range sp.Storage {
+		if _, ok := nodes[s.Slot]; !ok {
+			nodes[s.Slot] = s.Nodes
+		}
+	}
+	for _, slot := range slots {
+		if _, ok := nodes[slot]; !ok {
+			return nil, fmt.Errorf("slot %s: %w", slot, ErrSlotNotProven)
+		}
 	}
 	account, err := provenAccount(stateRoot, contract, sp.Account)
 	if err != nil {
 		return nil, err
 	}
+	values := make([]*big.Int, len(slots))
+	for i := range values {
+		values[i] = new(big.Int)
+	}
 	// Nodes send no storage nodes for an account with empty storage (internal/ethapi/api.go:413-436 @ go-ethereum v1.17.10).
 	if account.Root == types.EmptyRootHash {
-		return new(big.Int), nil
+		return values, nil
 	}
-	valueRLP, err := trie.VerifyProof(account.Root, crypto.Keccak256(slot.Bytes()), proofSet(sp.Storage[i].Nodes))
-	if err != nil {
-		return nil, fmt.Errorf("slot %s: %w: %w", slot, ErrProof, err)
+	for i, slot := range slots {
+		valueRLP, err := trie.VerifyProof(account.Root, crypto.Keccak256(slot.Bytes()), proofSet(nodes[slot]))
+		if err != nil {
+			return nil, fmt.Errorf("slot %s: %w: %w", slot, ErrProof, err)
+		}
+		if valueRLP == nil {
+			continue
+		}
+		var content []byte
+		if err := rlp.DecodeBytes(valueRLP, &content); err != nil {
+			return nil, fmt.Errorf("slot %s: %w: %w", slot, ErrProof, err)
+		}
+		values[i].SetBytes(content)
 	}
-	value := new(big.Int)
-	if valueRLP == nil {
-		return value, nil
-	}
-	var content []byte
-	if err := rlp.DecodeBytes(valueRLP, &content); err != nil {
-		return nil, fmt.Errorf("slot %s: %w: %w", slot, ErrProof, err)
-	}
-	return value.SetBytes(content), nil
+	return values, nil
 }
 
 // VerifyAccountBalance checks a proof from EncodeStateProof against stateRoot and returns account's native balance in
