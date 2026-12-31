@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	"github.com/shinzonetwork/shinzo-evidence-codec/tron"
 )
 
@@ -17,10 +19,6 @@ type tronChain struct{}
 func newTron(c Config) (tronChain, error) {
 	if !tronID.MatchString(c.Chain) {
 		return tronChain{}, fmt.Errorf("%w: chain %q is not tron with a decimal reference", ErrSettings, c.Chain)
-	}
-	// A supply rests on the signers alone. If half of them or fewer were enough, two groups could sign two supplies.
-	if 2*c.Required <= len(c.Signers) {
-		return tronChain{}, fmt.Errorf("%w: %d of %d", ErrMajority, c.Required, len(c.Signers))
 	}
 	for _, a := range c.Assets {
 		if !contractID.MatchString(a.ID) {
@@ -38,8 +36,13 @@ func (tronChain) header(raw []byte) (BlockHeader, error) {
 	if err != nil {
 		return BlockHeader{}, err
 	}
-	return BlockHeader{Number: h.Number, Hash: h.ID, ParentHash: h.ParentID, Time: h.Time, TransactionsRoot: h.TransactionsRoot}, nil
+	return BlockHeader{
+		Number: h.Number, ParentNumber: h.Number - 1, Hash: h.ID, ParentHash: h.ParentID, Time: h.Time,
+		TransactionsRoot: h.TransactionsRoot,
+	}, nil
 }
+
+func (tronChain) formatHash(h common.Hash) string { return h.Hex() }
 
 func (tronChain) block(h BlockHeader) blockChecks {
 	return tronBlock{header: h}

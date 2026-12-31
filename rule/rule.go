@@ -126,7 +126,7 @@ type Config struct {
 // Asset is a tracked asset, its ID in the family's canonical form.
 type Asset struct {
 	ID         string
-	SupplySlot string // evm: the total supply's storage slot, 0x-prefixed hex; empty on tron
+	SupplySlot string // evm: the total supply's storage slot, 0x-prefixed hex; empty on tron and solana
 }
 
 // Chain applies the rule to one chain.
@@ -137,7 +137,8 @@ type Chain struct {
 }
 
 // New returns the rule for c. It refuses c unless the signers are distinct valid keys, Required is between 1 and
-// their number, the asset IDs are distinct, and the family accepts the chain ID and the assets.
+// their number, and more than half of them on a family whose headers commit to no state, the asset IDs are distinct,
+// and the family accepts the chain ID and the assets.
 func New(c Config) (*Chain, error) {
 	if err := c.validate(); err != nil {
 		return nil, fmt.Errorf("chain %q: %w", c.Chain, err)
@@ -145,6 +146,11 @@ func New(c Config) (*Chain, error) {
 	f, err := newFamily(c)
 	if err != nil {
 		return nil, fmt.Errorf("chain %q: %w", c.Chain, err)
+	}
+	// Where headers commit to no state, what the signers sign rests on them alone. If half of them or fewer were
+	// enough, two groups could each sign a different block.
+	if !f.proven() && 2*c.Required <= len(c.Signers) {
+		return nil, fmt.Errorf("chain %q: %w: %d of %d", c.Chain, ErrMajority, c.Required, len(c.Signers))
 	}
 	assets := make(map[string]Asset, len(c.Assets))
 	for _, a := range c.Assets {
@@ -350,7 +356,7 @@ func (c *Chain) headerChecks(s statement.Statement, h held) (blockChecks, string
 			continue
 		}
 		decoded, err := c.family.header(header.Raw)
-		if err == nil && decoded.matches(s) {
+		if err == nil && decoded.matches(s, c.family.formatHash) {
 			return c.family.block(decoded), ""
 		}
 		reason = ReasonBadHeader
