@@ -1,11 +1,13 @@
 package evm
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -89,6 +91,29 @@ func EncodeStateProof(p AccountProof) ([]byte, error) {
 		sp.Storage[i] = slotProof{Slot: common.Hash(s.Key), Nodes: nodeBytes(s.Proof)}
 	}
 	return rlp.EncodeToBytes(sp)
+}
+
+// MergeStateProofs joins proofs from EncodeStateProof of one account at one state root, each of some of its slots, into
+// one proof of all their slots. Their account nodes must be the same, as they are for one account at one root. It
+// refuses an empty list.
+func MergeStateProofs(proofs [][]byte) ([]byte, error) {
+	if len(proofs) == 0 {
+		return nil, fmt.Errorf("%w: no proofs to merge", ErrProof)
+	}
+	var merged stateProof
+	for i, proof := range proofs {
+		var sp stateProof
+		if err := rlp.DecodeBytes(proof, &sp); err != nil {
+			return nil, fmt.Errorf("proof %d: %w: %w", i, ErrProof, err)
+		}
+		if i == 0 {
+			merged.Account = sp.Account
+		} else if !slices.EqualFunc(sp.Account, merged.Account, bytes.Equal) {
+			return nil, fmt.Errorf("proof %d: %w: its account nodes are not the first proof's", i, ErrProof)
+		}
+		merged.Storage = append(merged.Storage, sp.Storage...)
+	}
+	return rlp.EncodeToBytes(merged)
 }
 
 // VerifyStateCapture is VerifyStorage for one slot.
