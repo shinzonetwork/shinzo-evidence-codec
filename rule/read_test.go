@@ -7,6 +7,29 @@ import (
 	"github.com/shinzonetwork/shinzo-evidence-codec/statement"
 )
 
+func TestFormatHash(t *testing.T) {
+	t.Parallel()
+	hash := base58Hash(t, solanaHash)
+	cases := []struct {
+		name  string
+		chain Config
+		want  string
+	}{
+		{"ethereum", newFixture(t).chain, "0x37962015a91d4cab931ff1f2c636c389dde92c36bd8f642dbc6ffec805636c51"},
+		{"tron", newTronFixture(t).chain, "0x37962015a91d4cab931ff1f2c636c389dde92c36bd8f642dbc6ffec805636c51"},
+		{"solana", newSolanaFixture(t).chain, solanaHash},
+	}
+	for _, tc := range cases {
+		c, err := New(tc.chain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.FormatHash(hash); got != tc.want {
+			t.Errorf("%s: FormatHash = %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestAgreedCapture(t *testing.T) {
 	t.Parallel()
 	capture := func(value, proof string) statement.Capture {
